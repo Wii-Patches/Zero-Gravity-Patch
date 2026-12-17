@@ -9,18 +9,19 @@ Needs a stock Dolphin (macOS app).  The harness never touches your own Dolphin c
 everything lives in dumps/dolphin-user.  Controllers are Dolphin "Pipe" devices (named pipes in
 <user>/Pipes), so no physical input is needed:  gc(n) is GameCube port n, wii(n) is Wii Remote n.
 """
+
 import os
 import shutil
 import socket
 import subprocess
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-USER = os.environ.get('ZG_DOLPHIN_USER', os.path.expanduser('~/zg-work/dolphin-user'))
-APP = os.environ.get('DOLPHIN_APP', '/Applications/Dolphin.app/Contents/MacOS/Dolphin')
-GDB_PORT = int(os.environ.get('ZG_GDB_PORT', '2163'))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+USER = os.environ.get("ZG_DOLPHIN_USER", os.path.expanduser("~/zg-work/dolphin-user"))
+APP = os.environ.get("DOLPHIN_APP", "/Applications/Dolphin.app/Contents/MacOS/Dolphin")
+GDB_PORT = int(os.environ.get("ZG_GDB_PORT", "2163"))
 
-GC_MAP = '''[GCPad%(n)d]
+GC_MAP = """[GCPad%(n)d]
 Device = Pipe/0/gc%(n)d
 Buttons/A = `Button A`
 Buttons/B = `Button B`
@@ -42,10 +43,10 @@ D-Pad/Up = `Button D_UP`
 D-Pad/Down = `Button D_DOWN`
 D-Pad/Left = `Button D_LEFT`
 D-Pad/Right = `Button D_RIGHT`
-'''
+"""
 
 # an emulated Wii Remote driven through the same kind of pipe; `ext` is None, 'Nunchuk' or 'Classic'
-WII_MAP = '''[Wiimote%(n)d]
+WII_MAP = """[Wiimote%(n)d]
 Source = 1
 Device = Pipe/0/wm%(n)d
 Extension = %(ext)s
@@ -92,7 +93,7 @@ Nunchuk/Stick/Up = `Axis MAIN Y +`
 Nunchuk/Stick/Down = `Axis MAIN Y -`
 Nunchuk/Stick/Left = `Axis MAIN X -`
 Nunchuk/Stick/Right = `Axis MAIN X +`
-'''
+"""
 
 
 class Pad:
@@ -111,24 +112,35 @@ class Pad:
                 except OSError:
                     time.sleep(0.5)
             else:
-                raise RuntimeError('pipe %s never opened' % self.path)
+                raise RuntimeError("pipe %s never opened" % self.path)
 
     def send(self, line):
         self._open()
-        os.write(self.fd, (line + '\n').encode())
+        os.write(self.fd, (line + "\n").encode())
 
-    def press(self, b): self.send('PRESS %s' % b)
-    def release(self, b): self.send('RELEASE %s' % b)
-    def stick(self, which, x, y): self.send('SET %s %.3f %.3f' % (which, (x + 1) / 2, (y + 1) / 2))   # -1..1, y up
-    def set(self, axis, v): self.send('SET %s %.3f' % (axis, v))
+    def press(self, b):
+        self.send("PRESS %s" % b)
+
+    def release(self, b):
+        self.send("RELEASE %s" % b)
+
+    def stick(self, which, x, y):
+        self.send("SET %s %.3f %.3f" % (which, (x + 1) / 2, (y + 1) / 2))  # -1..1, y up
+
+    def set(self, axis, v):
+        self.send("SET %s %.3f" % (axis, v))
 
     def tap(self, b, secs=0.25):
-        self.press(b); time.sleep(secs); self.release(b); time.sleep(0.15)
+        self.press(b)
+        time.sleep(secs)
+        self.release(b)
+        time.sleep(0.15)
 
     def clear(self):
-        for b in ('A', 'B', 'X', 'Y', 'Z', 'START', 'L', 'R', 'D_UP', 'D_DOWN', 'D_LEFT', 'D_RIGHT'):
+        for b in ("A", "B", "X", "Y", "Z", "START", "L", "R", "D_UP", "D_DOWN", "D_LEFT", "D_RIGHT"):
             self.release(b)
-        self.stick('MAIN', 0, 0); self.stick('C', 0, 0)
+        self.stick("MAIN", 0, 0)
+        self.stick("C", 0, 0)
 
 
 class Gdb:
@@ -137,47 +149,47 @@ class Gdb:
     def __init__(self, port=GDB_PORT):
         for _ in range(60):
             try:
-                self.s = socket.create_connection(('127.0.0.1', port), timeout=10)
+                self.s = socket.create_connection(("127.0.0.1", port), timeout=10)
                 break
             except OSError:
                 time.sleep(1)
         else:
-            raise RuntimeError('no GDB stub on port %d' % port)
-        self.buf = b''
+            raise RuntimeError("no GDB stub on port %d" % port)
+        self.buf = b""
         self.running = False
 
     def _send(self, body):
         b = body.encode()
-        self.s.sendall(b'$' + b + b'#' + ('%02x' % (sum(b) & 0xFF)).encode())
+        self.s.sendall(b"$" + b + b"#" + ("%02x" % (sum(b) & 0xFF)).encode())
 
     def _recv(self, timeout=10):
         self.s.settimeout(timeout)
         while True:
-            if b'$' in self.buf and b'#' in self.buf.split(b'$', 1)[1] and len(self.buf.split(b'#', 1)[1]) >= 2:
-                pre, rest = self.buf.split(b'$', 1)
-                body, rest = rest.split(b'#', 1)
+            if b"$" in self.buf and b"#" in self.buf.split(b"$", 1)[1] and len(self.buf.split(b"#", 1)[1]) >= 2:
+                pre, rest = self.buf.split(b"$", 1)
+                body, rest = rest.split(b"#", 1)
                 self.buf = rest[2:]
-                self.s.sendall(b'+')
-                return body.decode(errors='replace')
+                self.s.sendall(b"+")
+                return body.decode(errors="replace")
             chunk = self.s.recv(4096)
             if not chunk:
-                raise EOFError('GDB stub closed')
+                raise EOFError("GDB stub closed")
             self.buf += chunk
 
     def halt(self):
         if self.running:
-            self.s.sendall(b'\x03')
+            self.s.sendall(b"\x03")
             time.sleep(0.4)
             try:
                 self._recv(3)
             except Exception:
                 pass
             self.running = False
-        self.buf = b''
+        self.buf = b""
 
     def resume(self):
         if not self.running:
-            self._send('c')
+            self._send("c")
             self.running = True
 
     def read(self, addr, n):
@@ -186,14 +198,14 @@ class Gdb:
         was = self.running
         for attempt in range(40):
             self.halt()
-            out = b''
+            out = b""
             ok = True
             while len(out) < n:
                 k = min(512, n - len(out))
-                self._send('m%x,%x' % (addr + len(out), k))
+                self._send("m%x,%x" % (addr + len(out), k))
                 r = self._recv()
-                if len(r) != 2 * k or any(c not in '0123456789abcdefABCDEF' for c in r):
-                    ok = False          # E00, or a stray stop reply left over from the resume
+                if len(r) != 2 * k or any(c not in "0123456789abcdefABCDEF" for c in r):
+                    ok = False  # E00, or a stray stop reply left over from the resume
                     break
                 out += bytes.fromhex(r)
             if ok:
@@ -202,37 +214,42 @@ class Gdb:
                 return out
             self.resume()
             time.sleep(0.05 + 0.02 * attempt)
-        raise RuntimeError('read %08X failed' % addr)
+        raise RuntimeError("read %08X failed" % addr)
 
     def bp(self, addr, timeout=120):
         """Set a breakpoint, run to it; returns True if hit (game left halted there)."""
         self.halt()
-        self._send('Z0,%x,4' % addr); self._recv()
-        self._send('c'); self.running = True
+        self._send("Z0,%x,4" % addr)
+        self._recv()
+        self._send("c")
+        self.running = True
         try:
             r = self._recv(timeout)
         except Exception:
             self.running = True
             return False
         self.running = False
-        return r.startswith('T') or r.startswith('S')
+        return r.startswith("T") or r.startswith("S")
 
     def unbp(self, addr):
-        self._send('z0,%x,4' % addr); self._recv()
+        self._send("z0,%x,4" % addr)
+        self._recv()
 
     def write(self, addr, data):
         was = self.running
         self.halt()
-        self._send('M%x,%x:%s' % (addr, len(data), data.hex()))
+        self._send("M%x,%x:%s" % (addr, len(data), data.hex()))
         r = self._recv()
-        if r != 'OK':
-            raise RuntimeError('write %08X failed: %r' % (addr, r))
+        if r != "OK":
+            raise RuntimeError("write %08X failed: %r" % (addr, r))
         if was:
             self.resume()
 
 
 class Dolphin:
-    def __init__(self, disc, gecko=None, game_id=None, wii_ext=None, sd=False, video='Null', extra=(), gc_ports=(1, 2, 3, 4)):
+    def __init__(
+        self, disc, gecko=None, game_id=None, wii_ext=None, sd=False, video="Null", extra=(), gc_ports=(1, 2, 3, 4)
+    ):
         self.disc, self.gecko, self.game_id = disc, gecko, game_id
         self.wii_ext = wii_ext or {}
         self.video, self.extra = video, list(extra)
@@ -242,59 +259,63 @@ class Dolphin:
 
     # -- configuration -------------------------------------------------------
     def _configure(self):
-        shutil.rmtree(os.path.join(USER, 'Config'), ignore_errors=True)
-        for d in ('Config', 'GameSettings', 'Pipes', 'Wii', 'ScreenShots', 'Logs', 'Dump/Frames'):
+        shutil.rmtree(os.path.join(USER, "Config"), ignore_errors=True)
+        for d in ("Config", "GameSettings", "Pipes", "Wii", "ScreenShots", "Logs", "Dump/Frames"):
             os.makedirs(os.path.join(USER, d), exist_ok=True)
-        for f in os.listdir(os.path.join(USER, 'GameSettings')):
-            os.remove(os.path.join(USER, 'GameSettings', f))
-        cfg = os.path.join(USER, 'Config')
-        open(os.path.join(cfg, 'Dolphin.ini'), 'w').write(
-            '[General]\nGDBPort = %d\n[Core]\nCPUCore = 4\nMMU = True\nEnableCheats = True\n'
-            '%s'
-            'WiimoteContinuousScanning = False\n[Interface]\nConfirmStop = False\nUsePanicHandlers = False\n'
-            '[DSP]\nBackend = No Audio Output\n[Analytics]\nPermissionAsked = True\nEnabled = False\n'
-            '[Input]\nBackgroundInput = True\n' % (GDB_PORT, ''.join('SIDevice%d = %d\n' % (i, 6 if i + 1 in self.gc_ports else 0) for i in range(4))))
-        open(os.path.join(cfg, 'GCPadNew.ini'), 'w').write(''.join(GC_MAP % dict(n=n) for n in (1, 2, 3, 4)))
-        wm = ''
+        for f in os.listdir(os.path.join(USER, "GameSettings")):
+            os.remove(os.path.join(USER, "GameSettings", f))
+        cfg = os.path.join(USER, "Config")
+        open(os.path.join(cfg, "Dolphin.ini"), "w").write(
+            "[General]\nGDBPort = %d\n[Core]\nCPUCore = 4\nMMU = True\nEnableCheats = True\n"
+            "%s"
+            "WiimoteContinuousScanning = False\n[Interface]\nConfirmStop = False\nUsePanicHandlers = False\n"
+            "[DSP]\nBackend = No Audio Output\n[Analytics]\nPermissionAsked = True\nEnabled = False\n"
+            "[Input]\nBackgroundInput = True\n"
+            % (GDB_PORT, "".join("SIDevice%d = %d\n" % (i, 6 if i + 1 in self.gc_ports else 0) for i in range(4)))
+        )
+        open(os.path.join(cfg, "GCPadNew.ini"), "w").write("".join(GC_MAP % dict(n=n) for n in (1, 2, 3, 4)))
+        wm = ""
         for n in (1, 2, 3, 4):
             ext = self.wii_ext.get(n)
             if n in self.wii_ext:
-                wm += WII_MAP % dict(n=n, ext=ext or 'None', rem='#' if ext == 'Classic' else '')
+                wm += WII_MAP % dict(n=n, ext=ext or "None", rem="#" if ext == "Classic" else "")
             else:
-                wm += '[Wiimote%d]\nSource = 0\n' % n
-        open(os.path.join(cfg, 'WiimoteNew.ini'), 'w').write(wm)
-        open(os.path.join(cfg, 'Hotkeys.ini'), 'w').write(
-            '[Hotkeys]\nDevice = Pipe/0/hk\n'
-            'Save State/Save State Slot 1 = `Button START`\nLoad State/Load State Slot 1 = `Button Z`\n')
-        open(os.path.join(cfg, 'GFX.ini'), 'w').write('[Settings]\nShowFPS = False\nInternalResolution = 1\n')
-        pipes = os.path.join(USER, 'Pipes')
+                wm += "[Wiimote%d]\nSource = 0\n" % n
+        open(os.path.join(cfg, "WiimoteNew.ini"), "w").write(wm)
+        open(os.path.join(cfg, "Hotkeys.ini"), "w").write(
+            "[Hotkeys]\nDevice = Pipe/0/hk\n"
+            "Save State/Save State Slot 1 = `Button START`\nLoad State/Load State Slot 1 = `Button Z`\n"
+        )
+        open(os.path.join(cfg, "GFX.ini"), "w").write("[Settings]\nShowFPS = False\nInternalResolution = 1\n")
+        pipes = os.path.join(USER, "Pipes")
         for p in os.listdir(pipes):
             os.remove(os.path.join(pipes, p))
         for n in (1, 2, 3, 4):
-            for kind in ('gc', 'wm'):
-                os.mkfifo(os.path.join(pipes, '%s%d' % (kind, n)))
-        os.mkfifo(os.path.join(pipes, 'hk'))
+            for kind in ("gc", "wm"):
+                os.mkfifo(os.path.join(pipes, "%s%d" % (kind, n)))
+        os.mkfifo(os.path.join(pipes, "hk"))
         if self.gecko:
-            gid = self.game_id or 'RS9E8P'
-            open(os.path.join(USER, 'GameSettings', gid + '.ini'), 'w').write(self.gecko_ini())
+            gid = self.game_id or "RS9E8P"
+            open(os.path.join(USER, "GameSettings", gid + ".ini"), "w").write(self.gecko_ini())
 
     def gecko_ini(self):
         """Gecko code text (plain `name\\ncode lines`) -> a GameSettings .ini with the code enabled."""
         lines = self.gecko.strip().splitlines()
-        name = lines[0].lstrip('$')
-        return '[Gecko]\n$%s\n%s\n[Gecko_Enabled]\n$%s\n' % (name, '\n'.join(lines[1:]), name)
+        name = lines[0].lstrip("$")
+        return "[Gecko]\n$%s\n%s\n[Gecko_Enabled]\n$%s\n" % (name, "\n".join(lines[1:]), name)
 
     # -- lifecycle -----------------------------------------------------------
     def __enter__(self):
         self._configure()
-        log = open(os.path.join(USER, 'dolphin.log'), 'w')
-        self.proc = subprocess.Popen([APP, '-u', USER, '-b', '-e', self.disc, '-v', self.video] + self.extra,
-                                     stdout=log, stderr=log)
-        self.gc_pads = {n: Pad(os.path.join(USER, 'Pipes', 'gc%d' % n)) for n in (1, 2, 3, 4)}
-        self.wii_pads = {n: Pad(os.path.join(USER, 'Pipes', 'wm%d' % n)) for n in (1, 2, 3, 4)}
-        self.hk = Pad(os.path.join(USER, 'Pipes', 'hk'))
+        log = open(os.path.join(USER, "dolphin.log"), "w")
+        self.proc = subprocess.Popen(
+            [APP, "-u", USER, "-b", "-e", self.disc, "-v", self.video] + self.extra, stdout=log, stderr=log
+        )
+        self.gc_pads = {n: Pad(os.path.join(USER, "Pipes", "gc%d" % n)) for n in (1, 2, 3, 4)}
+        self.wii_pads = {n: Pad(os.path.join(USER, "Pipes", "wm%d" % n)) for n in (1, 2, 3, 4)}
+        self.hk = Pad(os.path.join(USER, "Pipes", "hk"))
         self.gdb = Gdb()
-        self.gdb.running = False         # Dolphin's stub starts halted, waiting for a debugger
+        self.gdb.running = False  # Dolphin's stub starts halted, waiting for a debugger
         self.gdb.resume()
         return self
 
@@ -313,31 +334,51 @@ class Dolphin:
     def shot(self, path):
         """Capture only this Dolphin's render window (never the desktop)."""
         import Quartz
+
         best = None
         for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID):
-            if w.get('kCGWindowOwnerPID') == self.proc.pid and w.get('kCGWindowLayer') == 0 and '|' in str(w.get('kCGWindowName', '')):
-                b = w['kCGWindowBounds']
-                if best is None or b['Width'] * b['Height'] > best[1]:
-                    best = (w['kCGWindowNumber'], b['Width'] * b['Height'])
+            if (
+                w.get("kCGWindowOwnerPID") == self.proc.pid
+                and w.get("kCGWindowLayer") == 0
+                and "|" in str(w.get("kCGWindowName", ""))
+            ):
+                b = w["kCGWindowBounds"]
+                if best is None or b["Width"] * b["Height"] > best[1]:
+                    best = (w["kCGWindowNumber"], b["Width"] * b["Height"])
         if best is None:
             return False
-        subprocess.run(['screencapture', '-x', '-o', '-l', str(best[0]), path])
+        subprocess.run(["screencapture", "-x", "-o", "-l", str(best[0]), path])
         return True
 
     def save_state(self):
-        self.hk.tap('START', 0.3)
+        self.hk.tap("START", 0.3)
 
     def load_state(self):
-        self.hk.tap('Z', 0.3)
+        self.hk.tap("Z", 0.3)
 
-    def gc(self, n=1): return self.gc_pads[n]
-    def wii(self, n=1): return self.wii_pads[n]
-    def read(self, addr, n): return self.gdb.read(addr, n)
-    def bp(self, addr, timeout=120): return self.gdb.bp(addr, timeout)
-    def unbp(self, addr): return self.gdb.unbp(addr)
-    def write(self, addr, data): return self.gdb.write(addr, data)
-    def u32(self, addr): return int.from_bytes(self.read(addr, 4), 'big')
-    def log(self): return open(os.path.join(USER, 'dolphin.log'), errors='replace').read()
+    def gc(self, n=1):
+        return self.gc_pads[n]
+
+    def wii(self, n=1):
+        return self.wii_pads[n]
+
+    def read(self, addr, n):
+        return self.gdb.read(addr, n)
+
+    def bp(self, addr, timeout=120):
+        return self.gdb.bp(addr, timeout)
+
+    def unbp(self, addr):
+        return self.gdb.unbp(addr)
+
+    def write(self, addr, data):
+        return self.gdb.write(addr, data)
+
+    def u32(self, addr):
+        return int.from_bytes(self.read(addr, 4), "big")
+
+    def log(self):
+        return open(os.path.join(USER, "dolphin.log"), errors="replace").read()
 
 
 def game_dir(region, dol_path):
@@ -346,6 +387,6 @@ def game_dir(region, dol_path):
     Dolphin boots an extracted-disc folder through sys/main.dol (it does not follow symlinked folders), so the
     DOL is copied into dumps/fst/<region>/sys.  The retail originals stay in dumps/dols.
     """
-    dst = os.path.join(ROOT, 'dumps', 'fst', region, 'sys', 'main.dol')
+    dst = os.path.join(ROOT, "dumps", "fst", region, "sys", "main.dol")
     shutil.copy(dol_path, dst)
     return dst
