@@ -10,10 +10,11 @@ so the patcher adds one text section at CAVE_BASE.
 never touches.  The first 0x20 bytes are skipped: the word at 0x80001800 is
 overwritten by the OS early on.  The routine holds no variables of its own.
 """
+
 CAVE_BASE = 0x80001820
 CAVE_LIMIT = 0x80003000
 
-CC_BASE = 0x80001820          # Classic Controller hook trampoline
+CC_BASE = 0x80001820  # Classic Controller hook trampoline
 CC_END = 0x80002000
 
-WINDOWS = {'cc': (CC_BASE, CC_END)}
+WINDOWS = {"cc": (CC_BASE, CC_END)}
